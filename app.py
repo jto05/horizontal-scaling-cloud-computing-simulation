@@ -14,26 +14,40 @@ HTTP_STATUS_OK = 200      # Status code ok
 app = Flask(__name__)
 
 def burn_cpu(duration=0.1):
-    # TODO: Implement a CPU-burning loop that runs for 'duration' seconds
-    # 
-    # Tips for making it CPU intensive:
-    # - Check for prime numbers (loop from 2 to sqrt(n))
-    # - Use hashlib.sha256() to hash data repeatedly
-    # - Do math operations like sin(), cos(), pow()
-    # - Use time.time() to check if duration has elapsed
-    #
-    # Example structure:
-    #   end_time = time.time() + duration
-    #   while time.time() < end_time:
-    #       # do CPU intensive work here
-    pass
+    end_time = time.time() + duration
+
+    
+    n = 2
+    count = 0
+    while time.time() < end_time:
+        isPrime = True
+        for i in range(2, math.sqrt(n)):
+            if (n % i) == 0:
+                isPrime = False
+        if isPrime:
+            count += 1
+        n += 1
+
+    return count
 
 @app.route('/work', methods=['POST'])
 def work():
-    # TODO: Get 'complexity' from JSON body (default to DEFAULT_COMPLEXITY)
-    # TODO: Call burn_cpu() with the complexity value
-    # TODO: Return JSON with "worker_id" (hostname) and "result"
-    pass
+    complexity = DEFAULT_COMPLEXITY
+
+    # get payload from JSON body
+    payload = request.get_json()
+    if payload is not None:
+        complexity = payload["complexity"]
+
+    # call burn_cpu() with complexity value
+    result = burn_cpu(complexity)
+
+    data = {
+        {"result":result},
+        {"worker_id":request.host},
+    }
+
+    return jsonify(data)
 
 @app.route('/health', methods=['GET'])
 def health():
