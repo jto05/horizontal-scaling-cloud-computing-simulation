@@ -30,13 +30,24 @@ CONTAINER_PORT = 5000         # Port Flask runs on inside container
 WORKER_START_PORT = 5001      # First host port for workers
 
 # TODO: Initialize Docker client
-# client = docker.from_env()
-# active_containers = {}  # port -> container
+client = docker.from_env()
+active_containers = {}  # port -> container
 
 def start_worker(port):
     # TODO: Use Docker client to run "worker-app" container on specific port
+    container = client.containers.run(
+        IMAGE_NAME,
+        detach = True,
+        ports={f'{CONTAINER_PORT}/tcp':port},
+    )
+    print("created container on ", port)
+
+    port_payload = {
+        "port" : port,
+    }
+
     # TODO: Register port with Load Balancer
-    pass
+    requests.post(url=f"{LB_URL}/register",json=port_payload)
 
 def stop_worker(port):
     # TODO: Deregister from Load Balancer
@@ -53,6 +64,7 @@ def monitor():
 
 if __name__ == "__main__":
     # TODO: Build Docker image first
+    start_worker(WORKER_START_PORT)
     # TODO: Start initial worker
     # TODO: Start monitoring loop
     pass
