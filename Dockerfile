@@ -2,7 +2,7 @@
 FROM python:3.10-slim
 
 # TODO: Set working directory
-WORKDIR .
+WORKDIR /app
 
 # TODO: Copy requirements.txt and install dependencies
 COPY requirements.txt ./
