@@ -49,14 +49,20 @@ def start_worker(port):
     }
 
     # TODO: Register port with Load Balancer
-    requests.post(url=f"{LB_URL}/register",json=port_payload)
+    try:
+        requests.post(url=f"{LB_URL}/register",json=port_payload)
+    except Exception as e:
+        print(f"Request failed: {e}")
 
 def stop_worker(port):
     # TODO: Deregister from Load Balancer
     port_payload = {
         "port" : port,
     }
-    requests.post(url=f"{LB_URL}/deregister",json=port_payload)
+    try:
+        requests.post(url=f"{LB_URL}/deregister",json=port_payload)
+    except Exception as e:
+        print(f"Request failed: {e}")
 
     # TODO: Stop and remove container
     container = active_containers.pop(port, None)
@@ -84,9 +90,10 @@ def monitor():
         avg_latency =  sum(latencies) / len(latencies)
 
             # get worker amount by getting /health
-        response = requests.get(f"{LB_URL}/health")
-        data = response.json()
-        print("Stats: ", f"Latency={avg_latency:.2f}, Workers={data["workers"]}")
+        # response = requests.get(f"{LB_URL}/health")
+        # data = response.json()
+        # print("Stats: ", f"Latency={avg_latency:.2f}, Workers={data["workers"]}")
+        print("Stats: ", f"Latency={avg_latency:.2f}, Workers={len(active_containers)}")
 
         # check scale up condition
         if avg_latency > SCALE_UP_THRESHOLD and len(active_containers) < MAX_WORKERS: 
@@ -96,7 +103,7 @@ def monitor():
 
         # check sclae down condition
         if avg_latency < SCALE_DOWN_THRESHOLD and len(active_containers) > MIN_WORKERS:
-            print(f"Low load detected ({avg_latency:.2f}s)! Scaling down! Starting worker on port {next_port} ")
+            print(f"Low load detected ({avg_latency:.2f}s)! Scaling down! Stopping worker on port {next_port} ")
             stop_worker(next_port - 1)
             next_port -= 1
 
@@ -106,6 +113,10 @@ if __name__ == "__main__":
     # TODO: Build Docker image first
     # TODO: Start initial worker
     start_worker(WORKER_START_PORT)
+
+    # laptop is slow so I need time for docker container to start
+    time.sleep(3) 
+
     # TODO: Start monitoring loop
     monitor()
     pass
