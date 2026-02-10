@@ -20,8 +20,8 @@ LB_URL = f"http://{LB_HOST}:{LB_PORT}"
 
 MIN_WORKERS = 1
 MAX_WORKERS = 5
-SCALE_UP_THRESHOLD = 1.0      # seconds - scale up if avg response > this
-SCALE_DOWN_THRESHOLD = 0.5    # seconds - scale down if avg response < this
+SCALE_UP_THRESHOLD = 0.6      # seconds - scale up if avg response > this
+SCALE_DOWN_THRESHOLD = 0.51    # seconds - scale down if avg response < this
 COOLDOWN_PERIOD = 15          # seconds between scaling actions
 CHECK_INTERVAL = 5            # seconds between health checks
 
@@ -42,6 +42,8 @@ def start_worker(port):
     )
     print("created container on ", port)
 
+    active_containers[port] = container
+
     port_payload = {
         "port" : port,
     }
@@ -51,8 +53,15 @@ def start_worker(port):
 
 def stop_worker(port):
     # TODO: Deregister from Load Balancer
+    port_payload = {
+        "port" : port,
+    }
+    requests.post(url=f"{LB_URL}/deregister",json=port_payload)
+
     # TODO: Stop and remove container
-    pass
+    container = active_containers.pop(port, None)
+    container.stop()
+    container.remove()
 
 def monitor():
     # TODO: Infinite loop
@@ -60,11 +69,43 @@ def monitor():
     # 2. Check scale up condition
     # 3. Check scale down condition
     # 4. Respect cooldown period
-    pass
+    next_port = WORKER_START_PORT + 1
+
+    while True:
+        #check stats
+            # calculate latency
+
+        latencies = []
+        for i in range(3):
+            start = time.perf_counter()
+            requests.post(f"{LB_URL}/work",json={"complexity":0.5},timeout=5)
+            latencies.append(time.perf_counter() - start)
+
+        avg_latency =  sum(latencies) / len(latencies)
+
+            # get worker amount by getting /health
+        response = requests.get(f"{LB_URL}/health")
+        data = response.json()
+        print("Stats: ", f"Latency={avg_latency:.2f}, Workers={data["workers"]}")
+
+        # check scale up condition
+        if avg_latency > SCALE_UP_THRESHOLD and len(active_containers) < MAX_WORKERS: 
+            print(f"High load detected ({avg_latency:.2f}s)! Scaling up! Starting worker on port {next_port} ")
+            start_worker(next_port)
+            next_port += 1
+
+        # check sclae down condition
+        if avg_latency < SCALE_DOWN_THRESHOLD and len(active_containers) > MIN_WORKERS:
+            print(f"Low load detected ({avg_latency:.2f}s)! Scaling down! Starting worker on port {next_port} ")
+            stop_worker(next_port - 1)
+            next_port -= 1
+
+        time.sleep(CHECK_INTERVAL)
 
 if __name__ == "__main__":
     # TODO: Build Docker image first
-    start_worker(WORKER_START_PORT)
     # TODO: Start initial worker
+    start_worker(WORKER_START_PORT)
     # TODO: Start monitoring loop
+    monitor()
     pass
