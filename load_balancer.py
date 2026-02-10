@@ -16,20 +16,19 @@ current_index = 0
 @app.route('/register', methods=['POST'])
 def register():
     payload = request.get_json()
-    print(payload)
 
-    # handle error if payload is empty
-    error_found = payload is None
-    if error_found:
-        print("payload was empty")
+    # # handle error if payload is empty
+    # error_found = payload is None
+    # if error_found:
+    #     print("payload was empty")
 
     # get port from payload
     port = payload.get("port")
 
-    # handle error if no port is found
-    error_found = port is None
-    if error_found:
-        return "no port found"
+    # # handle error if no port is found
+    # error_found = port is None
+    # if error_found:
+    #     return "no port found"
 
     # TODO: Add port from request body to active_ports list
     active_ports.append(port)
@@ -55,14 +54,13 @@ def deregister():
 
     # TODO: Remove port from request body from active_ports list
     active_ports.remove(port)
-    pass
+    return HTTP_STATUS_OK
 
 @app.route('/work', methods=['POST'])
 def proxy_work():
     global current_index
+
     payload = request.get_json()
-    print(active_ports)
-    print(payload)
     # TODO: Check if there are any active workers
     # TODO: Implement Round Robin selection of worker
     
@@ -77,15 +75,20 @@ def proxy_work():
 
     # TODO: Forward request to the selected worker (http://localhost:<port>/work)
     url = f"http://localhost:{port}/work"
-    response = requests.post(url=url, json=payload)
-    return jsonify({"status":"OK"}), HTTP_STATUS_OK
+    # print(f"forwarding request to {port}")
+    response = requests.post(url=url, json=payload,timeout=WORKER_TIMEOUT_SECONDS)
+    return (response.content, response.status_code, response.headers)
     # TODO: Return the response from the worker
     # TODO: Handle connection errors (if worker is down)
 
 @app.route('/health', methods=['GET'])
 def health():
     # Optional: Return status and number of workers
-    return jsonify({"status": "healthy"}), HTTP_STATUS_OK
+    num_of_workers = len(active_ports)
+    return jsonify({
+        "status": "healthy",
+        "workers": num_of_workers
+                    }), HTTP_STATUS_OK
 
 if __name__ == '__main__':
     print(f"Load Balancer running on port {LB_PORT}")
