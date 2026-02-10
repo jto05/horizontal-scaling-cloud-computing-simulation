@@ -33,6 +33,20 @@ WORKER_START_PORT = 5001      # First host port for workers
 client = docker.from_env()
 active_containers = {}  # port -> container
 
+def wait_for_worker(port: int, timeout: float = 10.0):
+    url = f"http://{LB_HOST}:{port}/health"
+    end_time =time.perf_counter() + timeout
+    while time.perf_counter() < end_time:
+        try:
+            response = requests.get(url, timeout=1)
+            if response.status_code == 200:
+                    return True
+        except requests.RequestException:
+            pass
+        time.sleep(0.2)
+    return False
+        
+
 def start_worker(port):
     # TODO: Use Docker client to run "worker-app" container on specific port
     container = client.containers.run(
@@ -42,7 +56,17 @@ def start_worker(port):
     )
     print("created container on ", port)
 
+    # wait for worker
+
     active_containers[port] = container
+
+    if not wait_for_worker(port):
+        try:
+            container.kill()
+        except Exception:
+            pass
+        return None
+
 
     port_payload = {
         "port" : port,
@@ -78,22 +102,31 @@ def monitor():
     next_port = WORKER_START_PORT + 1
 
     while True:
-        #check stats
-            # calculate latency
-
+        start = time.perf_counter()
         latencies = []
         for i in range(3):
-            start = time.perf_counter()
-            requests.post(f"{LB_URL}/work",json={"complexity":0.5},timeout=5)
-            latencies.append(time.perf_counter() - start)
+            try:
+                start = time.perf_counter()
+                requests.post(f"{LB_URL}/work",json={"complexity":0.5},timeout=5)
+                latencies.append(time.perf_counter() - start)
+
+            except Exception as e:
+                print(f"Error found: {e}")
 
         avg_latency =  sum(latencies) / len(latencies)
 
-            # get worker amount by getting /health
-        # response = requests.get(f"{LB_URL}/health")
-        # data = response.json()
-        # print("Stats: ", f"Latency={avg_latency:.2f}, Workers={data["workers"]}")
+
+        # check health
+        response = requests.get(f"{LB_URL}/health")
+        data = response.json()
+        for port in list(active_containers.keys()):
+            if port not in data["workers"]:
+                print(f"LB no longer has port {port}. Stopping it now")
+                active_containers.pop(port)
+
+        # get stats
         print("Stats: ", f"Latency={avg_latency:.2f}, Workers={len(active_containers)}")
+
 
         # check scale up condition
         if avg_latency > SCALE_UP_THRESHOLD and len(active_containers) < MAX_WORKERS: 
@@ -103,11 +136,14 @@ def monitor():
 
         # check sclae down condition
         if avg_latency < SCALE_DOWN_THRESHOLD and len(active_containers) > MIN_WORKERS:
-            print(f"Low load detected ({avg_latency:.2f}s)! Scaling down! Stopping worker on port {next_port} ")
-            stop_worker(next_port - 1)
-            next_port -= 1
+            last_added_port = list(active_containers.keys())[-1]
+            print(f"Low load detected ({avg_latency:.2f}s)! Scaling down! Stopping worker on port {last_added_port} ")
+            stop_worker(last_added_port)
+            # next_port -= 1
 
-        time.sleep(CHECK_INTERVAL)
+        delta_time = time.perf_counter() - start
+        if delta_time < CHECK_INTERVAL:
+            time.sleep(CHECK_INTERVAL - delta_time)
 
 if __name__ == "__main__":
     # TODO: Build Docker image first
