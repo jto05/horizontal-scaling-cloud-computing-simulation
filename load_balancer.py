@@ -37,8 +37,9 @@ def register():
 
 @app.route('/deregister', methods=['POST'])
 def deregister():
-    payload = request.get_json()
+    global current_index
 
+    payload = request.get_json()
     # handle error if payload is empty
     error_found = payload is None
     if error_found:
@@ -54,7 +55,11 @@ def deregister():
 
     # TODO: Remove port from request body from active_ports list
     active_ports.remove(port)
-    return HTTP_STATUS_OK
+
+    if current_index >= len(active_ports):
+        current_index = 0
+
+    return jsonify({"status":"OK"}), HTTP_STATUS_OK
 
 @app.route('/work', methods=['POST'])
 def proxy_work():
@@ -76,8 +81,14 @@ def proxy_work():
     # TODO: Forward request to the selected worker (http://localhost:<port>/work)
     url = f"http://localhost:{port}/work"
     # print(f"forwarding request to {port}")
-    response = requests.post(url=url, json=payload,timeout=WORKER_TIMEOUT_SECONDS)
-    return (response.content, response.status_code, response.headers)
+    try:
+        response = requests.post(url=url, json=payload,timeout=WORKER_TIMEOUT_SECONDS)
+        return (response.content, response.status_code, response.headers)
+    except Exception as e:
+        print(f"Request failed: {e}")
+        return jsonify({"error":"worker failed"}), 500
+
+    
     # TODO: Return the response from the worker
     # TODO: Handle connection errors (if worker is down)
 
