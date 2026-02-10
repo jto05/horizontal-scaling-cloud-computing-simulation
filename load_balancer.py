@@ -64,6 +64,7 @@ def deregister():
 @app.route('/work', methods=['POST'])
 def proxy_work():
     global current_index
+    print(active_ports)
 
     payload = request.get_json()
     # TODO: Check if there are any active workers
@@ -86,7 +87,17 @@ def proxy_work():
         return (response.content, response.status_code, response.headers)
     except Exception as e:
         print(f"Request failed: {e}")
-        return jsonify({"error":"worker failed"}), 500
+        
+        if port in active_ports:
+            active_ports.remove(port)
+
+        if current_index >= len(active_ports):
+            current_index = 0
+
+        return jsonify(
+                {"error":"worker failed",
+                 "port":port}
+        ), 502
 
     
     # TODO: Return the response from the worker
@@ -95,10 +106,9 @@ def proxy_work():
 @app.route('/health', methods=['GET'])
 def health():
     # Optional: Return status and number of workers
-    num_of_workers = len(active_ports)
     return jsonify({
         "status": "healthy",
-        "workers": num_of_workers
+        "workers": active_ports
                     }), HTTP_STATUS_OK
 
 if __name__ == '__main__':
