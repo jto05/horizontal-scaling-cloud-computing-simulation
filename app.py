@@ -18,42 +18,25 @@ def burn_cpu(duration=DEFAULT_COMPLEXITY):
 
     data = b"something to hash" 
 
+    # until the complexity (duration)
     while time.perf_counter() < end_time:
+        # keep hashing the data
         data = hashlib.sha384(data).digest()
         
+    # return result after complexity
     return data.hex()
-
-
-    # x = 1.0
-    # i = 0
-    # while time.perf_counter() < end_time:
-    #     x += math.sqrt(x) * math.sin(i) * math.cos(i)
-    #     i += 1
-    #
-    # return int(i)
-
-    #
-    # n = 2
-    # count = 0
-    # while time.time() < end_time:
-    #     isPrime = True
-    #     for i in range(2, math.sqrt(n)):
-    #         if (n % i) == 0:
-    #             isPrime = False
-    #     if isPrime:
-    #         count += 1
-    #     n += 1
-
-    # return count
 
 @app.route('/work', methods=['POST'])
 def work():
-    complexity = DEFAULT_COMPLEXITY
 
     # get payload from JSON body
-    payload = request.get_json()
-    if payload is not None:
-        complexity = payload["complexity"]
+    payload = request.get_json(silent=True)
+        # set to default complexity
+    if payload is None:
+        complexity = DEFAULT_COMPLEXITY
+    else:
+        # set to received payload
+        complexity = payload.get("complexity", DEFAULT_COMPLEXITY)
 
 
     # call burn_cpu() with complexity value

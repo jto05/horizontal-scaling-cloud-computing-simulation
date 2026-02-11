@@ -15,22 +15,11 @@ current_index = 0
 
 @app.route('/register', methods=['POST'])
 def register():
+    # get payload from request
     payload = request.get_json()
-
-    # # handle error if payload is empty
-    # error_found = payload is None
-    # if error_found:
-    #     print("payload was empty")
-
-    # get port from payload
     port = payload.get("port")
 
-    # # handle error if no port is found
-    # error_found = port is None
-    # if error_found:
-    #     return "no port found"
-
-    # TODO: Add port from request body to active_ports list
+    # add port from payload to active_ports
     active_ports.append(port)
     return jsonify({"status":"OK"}), HTTP_STATUS_OK
     
@@ -39,23 +28,14 @@ def register():
 def deregister():
     global current_index
 
-    payload = request.get_json()
-    # handle error if payload is empty
-    error_found = payload is None
-    if error_found:
-        return "payload was empty"
-
     # get port from payload
+    payload = request.get_json()
     port = payload.get("port")
 
-    # handle error if no port is found
-    error_found = port is None
-    if error_found:
-        return "no port found"
-
-    # TODO: Remove port from request body from active_ports list
+    # remove port from active_ports
     active_ports.remove(port)
 
+    # fix the current index
     if current_index >= len(active_ports):
         current_index = 0
 
@@ -64,11 +44,13 @@ def deregister():
 @app.route('/work', methods=['POST'])
 def proxy_work():
     global current_index
-    print(active_ports)
 
-    payload = request.get_json()
-    # TODO: Check if there are any active workers
-    # TODO: Implement Round Robin selection of worker
+    # get payload from request or get empty {} if no json provided
+    payload = request.get_json(silent = True) or {}
+
+    # handle error if there are no active_ports
+    if not active_ports:
+        return jsonify({"status":"there are no active workers"}), 503
     
     #gets port using round robin
     port = active_ports[current_index]
@@ -77,35 +59,46 @@ def proxy_work():
     if len(active_ports) - 1 == current_index:
         current_index = 0
     else:
+        # update current_index to next port
         current_index += 1
 
-    # TODO: Forward request to the selected worker (http://localhost:<port>/work)
     url = f"http://localhost:{port}/work"
-    # print(f"forwarding request to {port}")
+
     try:
-        response = requests.post(url=url, json=payload,timeout=WORKER_TIMEOUT_SECONDS)
+        # forward request to the selected worker
+            # if payload was empty
+        if not payload:
+            response = requests.post(url=url, timeout=WORKER_TIMEOUT_SECONDS)
+        else:
+            # add payload if it was found
+            response = requests.post(url=url, json=payload,timeout=WORKER_TIMEOUT_SECONDS)
+
+        # if worker returns error, raise exception
+        response.raise_for_status()
+
         return (response.content, response.status_code, response.headers)
     except Exception as e:
+        # if error involving worker, then remove the worker from active ports
+
         print(f"Request failed: {e}")
         
+        # remove from active ports
         if port in active_ports:
             active_ports.remove(port)
 
+        # fix current index
         if current_index >= len(active_ports):
             current_index = 0
 
+        # return status and port
         return jsonify(
-                {"error":"worker failed",
+                {"status":"worker failed",
                  "port":port}
-        ), 502
-
-    
-    # TODO: Return the response from the worker
-    # TODO: Handle connection errors (if worker is down)
+        ), 503
 
 @app.route('/health', methods=['GET'])
 def health():
-    # Optional: Return status and number of workers
+    # returns the status and the active_porst
     return jsonify({
         "status": "healthy",
         "workers": active_ports
